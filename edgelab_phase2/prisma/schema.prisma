@@ -1,0 +1,267 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SportCode {
+  AFL
+  NRL
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  FINAL
+}
+
+model Sport {
+  id        String    @id @default(cuid())
+  code      SportCode @unique
+  name      String
+  seasons   Season[]
+  teams     Team[]
+  matches   Match[]
+  players   Player[]
+  markets   Market[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Season {
+  id        String   @id @default(cuid())
+  sportId   String
+  year      Int
+  sport     Sport    @relation(fields: [sportId], references: [id])
+  matches   Match[]
+  metrics   TeamSeasonMetric[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([sportId, year])
+}
+
+model Team {
+  id         String   @id @default(cuid())
+  sportId    String
+  name       String
+  shortName  String?
+  externalId String?
+
+  sport       Sport    @relation(fields: [sportId], references: [id])
+  homeMatches Match[]  @relation("HomeTeam")
+  awayMatches Match[]  @relation("AwayTeam")
+  players     Player[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([sportId, name])
+}
+
+model Venue {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  city      String?
+  state     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  matches Match[]
+}
+
+model Match {
+  id          String      @id @default(cuid())
+  sportId     String
+  seasonId    String
+  round       Int?
+  roundName   String?
+  startTime   DateTime?
+  status      MatchStatus @default(SCHEDULED)
+  homeTeamId  String
+  awayTeamId  String
+  venueId     String?
+  externalId  String?     @unique
+
+  homeScore   Int?
+  awayScore   Int?
+
+  sport     Sport   @relation(fields: [sportId], references: [id])
+  season    Season  @relation(fields: [seasonId], references: [id])
+  homeTeam  Team    @relation("HomeTeam", fields: [homeTeamId], references: [id])
+  awayTeam  Team    @relation("AwayTeam", fields: [awayTeamId], references: [id])
+  venue     Venue?  @relation(fields: [venueId], references: [id])
+
+  playerStats PlayerMatchStat[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sportId, seasonId, round])
+  @@index([startTime])
+}
+
+model Player {
+  id        String   @id @default(cuid())
+  sportId   String
+  teamId    String?
+  name      String
+  externalId String?
+
+  sport     Sport    @relation(fields: [sportId], references: [id])
+  team      Team?    @relation(fields: [teamId], references: [id])
+
+  stats     PlayerMatchStat[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sportId, name])
+}
+
+model PlayerMatchStat {
+  id        String   @id @default(cuid())
+  sportId   String
+  seasonId  String
+  matchId   String
+  playerId  String
+  teamId    String?
+
+  disposals Int?
+  kicks     Int?
+  handballs Int?
+  goals     Int?
+  tackles   Int?
+  togPct    Float?
+  cbas      Int?
+
+  sport   Sport  @relation(fields: [sportId], references: [id])
+  season  Season @relation(fields: [seasonId], references: [id])
+  match   Match  @relation(fields: [matchId], references: [id])
+  player  Player @relation(fields: [playerId], references: [id])
+  team    Team?  @relation(fields: [teamId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([matchId, playerId])
+  @@index([sportId, seasonId])
+  @@index([playerId])
+}
+
+model TeamSeasonMetric {
+  id        String  @id @default(cuid())
+  sportId   String
+  seasonId  String
+  teamId    String
+
+  games     Int     @default(0)
+  pointsFor Float   @default(0)
+  pointsAgainst Float @default(0)
+  avgPointsFor Float @default(0)
+  avgPointsAgainst Float @default(0)
+
+  sport   Sport  @relation(fields: [sportId], references: [id])
+  season  Season @relation(fields: [seasonId], references: [id])
+  team    Team   @relation(fields: [teamId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([seasonId, teamId])
+  @@index([sportId, seasonId])
+}
+
+enum MarketCode {
+  AFL_DISPOSALS_15
+  AFL_DISPOSALS_20
+  AFL_DISPOSALS_25
+  AFL_DISPOSALS_30
+  AFL_GOALS_1
+  AFL_GOALS_2
+  AFL_GOALS_3
+}
+
+model Market {
+  id        String     @id @default(cuid())
+  sportId   String
+  code      MarketCode @unique
+  name      String
+
+  sport     Sport      @relation(fields: [sportId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Odds {
+  id        String   @id @default(cuid())
+  sportId   String
+  matchId   String
+  marketId  String
+  playerId  String?
+  book      String
+  price     Float
+  line      String?
+  pulledAt  DateTime @default(now())
+
+  sport   Sport @relation(fields: [sportId], references: [id])
+  match   Match @relation(fields: [matchId], references: [id])
+  market  Market @relation(fields: [marketId], references: [id])
+  player  Player? @relation(fields: [playerId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([matchId, marketId])
+}
+
+model Recommendation {
+  id        String   @id @default(cuid())
+  sportId   String
+  matchId   String
+  marketId  String
+  playerId  String?
+
+  trueProb  Float
+  impliedProb Float?
+  edgePct   Float?
+  evPct     Float?
+  kellyStake Float?
+  tier      String?
+
+  sport   Sport @relation(fields: [sportId], references: [id])
+  match   Match @relation(fields: [matchId], references: [id])
+  market  Market @relation(fields: [marketId], references: [id])
+  player  Player? @relation(fields: [playerId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([matchId])
+}
+
+model Bet {
+  id        String   @id @default(cuid())
+  sportId   String
+  placedAt  DateTime @default(now())
+  matchId   String?
+  marketId  String?
+  playerId  String?
+  book      String?
+  odds      Float?
+  stake     Float?
+  result    String?
+  profit    Float?
+
+  sport   Sport @relation(fields: [sportId], references: [id])
+  match   Match? @relation(fields: [matchId], references: [id])
+  market  Market? @relation(fields: [marketId], references: [id])
+  player  Player? @relation(fields: [playerId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
